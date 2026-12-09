@@ -1,0 +1,12 @@
+{
+  "barTooltip": "Einstellungen für Heise Security Alerts",
+  "feedUrl": "Feed-Adresse",
+  "invalidFeedUrl": "Gib eine gültige HTTPS-Adresse für den Feed ein.",
+  "notifications": "Desktop-Benachrichtigungen",
+  "interval": "Abrufintervall (Minuten)",
+  "save": "Speichern",
+  "cancel": "Abbrechen",
+  "invalidInterval": "Gib eine ganze Zahl zwischen 1 und 1440 ein.",
+  "saveFailed": "Die Einstellungen konnten nicht gespeichert werden.",
+  "openArticle": "Artikel öffnen"
+}

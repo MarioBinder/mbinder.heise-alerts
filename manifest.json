@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "mbinder.heise-alerts",
+  "name": "Heise Security Alerts",
+  "version": "1.0.0",
+  "description": "Desktop notifications for new Heise Security Alerts",
+  "kinds": ["service", "panel", "bar-widget"],
+  "entryPoints": {
+    "service": "Service.qml",
+    "panel": "Settings.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Heise Security Alerts",
+    "description": "Open the Heise Security Alerts settings",
+    "category": "Utilities",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

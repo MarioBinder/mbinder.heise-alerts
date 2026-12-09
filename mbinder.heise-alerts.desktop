@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Heise Security Alerts
+Comment=Configure the feed and desktop notifications
+Comment[de]=Feed-Abruf und Desktop-Meldungen einstellen
+Exec=omarchy-shell shell summon mbinder.heise-alerts "{}"
+Icon=security-high
+Terminal=false
+Categories=Settings;

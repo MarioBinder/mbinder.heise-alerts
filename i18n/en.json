@@ -1,0 +1,12 @@
+{
+  "barTooltip": "Heise Security Alerts settings",
+  "feedUrl": "Feed URL",
+  "invalidFeedUrl": "Enter a valid HTTPS feed URL.",
+  "notifications": "Desktop notifications",
+  "interval": "Feed check interval (minutes)",
+  "save": "Save",
+  "cancel": "Cancel",
+  "invalidInterval": "Enter a whole number between 1 and 1440.",
+  "saveFailed": "The settings could not be saved.",
+  "openArticle": "Open article"
+}
