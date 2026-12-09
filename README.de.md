@@ -20,7 +20,7 @@ Für eine Installation ohne Rückfragen gib beide Optionen an, etwa `./install.s
 
 ## Einstellungen
 
-Ein Linksklick auf das Symbol in der Leiste öffnet die Einstellungen. Ein Rechtsklick zeigt bis zu fünf der neuesten Einträge aus dem eingestellten Feed. Die Liste enthält auch bereits bekannte Einträge und ist bei ausgeschalteten Desktop-Benachrichtigungen verfügbar.
+Ein Linksklick auf das Symbol in der Leiste öffnet die Einstellungen. Ein Rechtsklick zeigt bis zu fünf der neuesten Einträge aus dem eingestellten Feed. Die Liste enthält auch bereits bekannte Einträge und ist bei ausgeschalteten Desktop-Benachrichtigungen verfügbar. Über **Aktualisieren** kannst du den Feed direkt aus der Liste erneut abrufen.
 
 Die Einstellungen lassen sich auch über **Heise Security Alerts** im App-Launcher oder aus dem Terminal öffnen.
 
@@ -37,6 +37,14 @@ omarchy-shell shell summon mbinder.heise-alerts '{}'
 Beim ersten erfolgreichen Abruf übernimmt das Plugin die vorhandenen Einträge dieser Adresse als Ausgangspunkt für spätere Meldungen. Wechselst du zu einer früheren Feed-Adresse zurück, kennt das Plugin die dort bereits erfassten Einträge.
 
 Neue Meldungen bleiben offen, bis du sie schließt oder dort **Artikel öffnen** wählst. Omarchy legt mehrere Meldungen in einen Stapel. Im Ruhemodus landen neue Meldungen direkt im Benachrichtigungsverlauf.
+
+## Screenshots
+
+![Hinweis am Leistensymbol mit Linksklick für Einstellungen und Rechtsklick für die neuesten Meldungen](docs/screenshots/bar-tooltip.png)
+
+![Einstellungsfenster mit Feed-Adresse, Schalter für Desktop-Benachrichtigungen und Abrufintervall](docs/screenshots/settings.png)
+
+![Fenster mit den fünf neuesten Artikelüberschriften und Schaltfläche zum Aktualisieren](docs/screenshots/latest-alerts.png)
 
 ## Aktualisieren
 

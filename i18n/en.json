@@ -12,5 +12,8 @@
   "recentTitle": "Latest alerts",
   "recentLoading": "Loading feed…",
   "recentEmpty": "The feed has no alerts.",
-  "recentFailed": "Could not load the feed."
+  "recentFailed": "Could not load the feed.",
+  "refresh": "Refresh",
+  "refreshing": "Refreshing…",
+  "refreshFailed": "Could not refresh the feed."
 }

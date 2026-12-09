@@ -11,6 +11,7 @@ import check_feed as checker
 
 
 MODIFIED = "Wed, 09 Dec 2026 10:05:56 GMT"
+REFRESHED = "Wed, 09 Dec 2026 10:06:56 GMT"
 
 
 def alert(identifier, title="Security alert"):
@@ -25,12 +26,34 @@ class StateTests(unittest.TestCase):
         self.state_path = self.directory / "state.json"
         self.notifications = []
 
-    def check(self, feed, enabled=True, notify=None):
+    def check(self, feed, enabled=True, notify=None, refresh=False):
         def capture(item, _label):
             self.notifications.append(item)
 
         fetch = feed if callable(feed) else lambda _: feed
-        checker.check_feed(self.directory, enabled, "Open article", fetch=fetch, notify=notify or capture)
+        checker.check_feed(self.directory, enabled, "Open article", refresh=refresh, fetch=fetch, notify=notify or capture)
+
+    def test_manual_refresh_preserves_deduplication_and_updates_the_recent_cache(self):
+        existing, latest = alert("existing", "Initial title"), alert("latest", "Latest title")
+        self.check(checker.Feed([existing], MODIFIED), refresh=True)
+        self.assertEqual(self.notifications, [])
+
+        def revalidated(validator):
+            self.assertIsNone(validator)
+            return checker.Feed([latest, existing], REFRESHED)
+
+        self.check(revalidated, refresh=True)
+        self.check(revalidated, refresh=True)
+
+        def not_modified(validator):
+            self.assertEqual(validator, REFRESHED)
+            return None
+
+        self.check(not_modified)
+        self.assertEqual(self.notifications, [latest])
+        self.assertEqual(checker.recent_articles(self.directory), [
+            {"title": item.title, "url": item.url} for item in (latest, existing)
+        ])
 
     def test_feeds_have_independent_baselines_and_validators(self):
         default, first_custom, second_custom = alert("default"), alert("first"), alert("second")
@@ -72,7 +95,7 @@ class StateTests(unittest.TestCase):
     def test_recent_cache_updates_with_notifications_off(self):
         existing, quiet = alert("existing", "Older title"), alert("quiet", "Latest title")
         self.check(checker.Feed([existing]))
-        self.check(checker.Feed([quiet, existing]), enabled=False)
+        self.check(checker.Feed([quiet, existing]), enabled=False, refresh=True)
         self.assertEqual(checker.recent_articles(self.directory), [
             {"title": item.title, "url": item.url} for item in (quiet, existing)
         ])
@@ -108,6 +131,14 @@ class StateTests(unittest.TestCase):
             self.assertEqual(checker.main(), 0)
         self.assertEqual(json.loads(output.getvalue()), [])
         self.assertFalse(directory.exists())
+
+    def test_recent_cli_rejects_manual_refresh(self):
+        errors = io.StringIO()
+        with patch.object(checker.sys, "argv", ["check_feed.py", "--recent", "--refresh"]), \
+             patch.object(checker.sys, "stderr", errors), self.assertRaises(SystemExit) as failure:
+            checker.main()
+        self.assertEqual(failure.exception.code, 2)
+        self.assertIn("--recent cannot be combined with --refresh", errors.getvalue())
 
     def test_recent_rejects_unsafe_cached_links_and_cleans_titles(self):
         valid = alert("valid")
@@ -275,10 +306,23 @@ class FeedTests(unittest.TestCase):
         def open_feed(request, timeout):
             self.assertEqual(request.full_url, checker.FEED_URL)
             self.assertEqual(request.get_header("If-modified-since"), MODIFIED)
+            self.assertIsNone(request.get_header("Cache-control"))
             self.assertGreater(timeout, 0)
             raise urllib.error.HTTPError(request.full_url, 304, "Not Modified", {}, None)
 
         self.assertIsNone(checker.fetch_feed(MODIFIED, opener=open_feed))
+
+    def test_manual_request_revalidates_without_sending_the_previous_validator(self):
+        def open_feed(request, timeout):
+            self.assertEqual(request.get_header("Cache-control"), "no-cache")
+            self.assertIsNone(request.get_header("If-modified-since"))
+            response = io.BytesIO(b'<feed xmlns="http://www.w3.org/2005/Atom"/>')
+            response.status = 200
+            response.headers = {"Last-Modified": REFRESHED}
+            response.geturl = lambda: checker.FEED_URL
+            return response
+
+        self.assertEqual(checker.fetch_feed(MODIFIED, refresh=True, opener=open_feed), checker.Feed([], REFRESHED))
 
     def test_response_size_and_network_errors(self):
         def open_large_feed(_request, timeout):

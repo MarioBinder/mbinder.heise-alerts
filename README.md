@@ -20,7 +20,7 @@ For a non-interactive install, pass both choices as flags, for example `./instal
 
 ## Settings
 
-Left-click the bar icon to open settings. Right-click it to see up to five recent entries from the configured feed. The list includes entries the plugin has already seen and works with desktop notifications turned off.
+Left-click the bar icon to open settings. Right-click it to see up to five recent entries from the configured feed. The list includes entries the plugin has already seen and works with desktop notifications turned off. Select **Refresh** in **Latest alerts** to check the feed on demand.
 
 You can also open settings via **Heise Security Alerts** in the app launcher or from the terminal.
 
@@ -37,6 +37,14 @@ Select **Save** to apply the settings.
 The first successful check uses the current entries at that address as the baseline for future notifications. If you switch back to a previous feed URL, the plugin remembers which entries it has seen there.
 
 New alerts stay on screen until you dismiss them or select **Open article** on the notification. Multiple alerts are grouped in Omarchy's notification stack. In Do Not Disturb, Omarchy sends new alerts straight to its notification history.
+
+## Screenshots
+
+![Omarchy bar icon tooltip showing the shortcuts for settings and latest alerts](docs/screenshots/bar-tooltip.png)
+
+![Settings window with the feed URL, desktop notification toggle and check interval](docs/screenshots/settings.png)
+
+![Latest alerts window with five article headlines and a Refresh button](docs/screenshots/latest-alerts.png)
 
 ## Update
 

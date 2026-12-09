@@ -191,14 +191,16 @@ def http_date(value):
         return None
 
 
-def fetch_feed(last_modified, *, feed_url=FEED_URL, opener=None):
+def fetch_feed(last_modified, *, feed_url=FEED_URL, refresh=False, opener=None):
     if opener is None:
         opener = urllib.request.build_opener(SameOriginRedirects()).open
     request = urllib.request.Request(feed_url, headers={
         "Accept": "application/atom+xml, application/rss+xml, application/xml, text/xml",
         "User-Agent": "mbinder.heise-alerts/1.0",
     })
-    if value := http_date(last_modified):
+    if refresh:
+        request.add_header("Cache-Control", "no-cache")
+    elif value := http_date(last_modified):
         request.add_header("If-Modified-Since", value)
 
     try:
@@ -221,7 +223,7 @@ def fetch_feed(last_modified, *, feed_url=FEED_URL, opener=None):
     return Feed(parse_feed(payload, feed_url, base_url), modified)
 
 
-def fetch_with_deadline(last_modified, feed_url):
+def fetch_with_deadline(last_modified, feed_url, refresh=False):
     def timed_out(signum, frame):
         raise TimeoutError("feed download timed out")
 
@@ -229,7 +231,7 @@ def fetch_with_deadline(last_modified, feed_url):
     previous = signal.signal(signal.SIGALRM, timed_out)
     signal.alarm(20)
     try:
-        return fetch_feed(last_modified, feed_url=feed_url)
+        return fetch_feed(last_modified, feed_url=feed_url, refresh=refresh)
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, previous)
@@ -328,7 +330,8 @@ def send_pending(path, state, action_label, notify):
         save_state(path, state)
 
 
-def check_feed(directory, notifications, action_label, *, feed_url=FEED_URL, fetch=None, notify=send_notification):
+def check_feed(directory, notifications, action_label, *, feed_url=FEED_URL, refresh=False, fetch=None,
+               notify=send_notification):
     path = feed_state_path(directory, feed_url)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with path.with_name("check.lock").open("a") as lock_file:
@@ -344,8 +347,8 @@ def check_feed(directory, notifications, action_label, *, feed_url=FEED_URL, fet
 
         try:
             # Old state can have a validator but no recent cache. Reload its feed once.
-            modified = state.last_modified if state and state.recent is not None else None
-            feed = fetch(modified) if fetch is not None else fetch_with_deadline(modified, feed_url)
+            modified = state.last_modified if state and state.recent is not None and not refresh else None
+            feed = fetch(modified) if fetch is not None else fetch_with_deadline(modified, feed_url, refresh=refresh)
         except CheckError:
             if state and notifications:
                 send_pending(path, state, action_label, notify)
@@ -374,18 +377,20 @@ def main():
     parser = argparse.ArgumentParser(description="Check an Atom or RSS feed once or show its cached recent articles")
     parser.add_argument("--feed-url", default=FEED_URL)
     parser.add_argument("--recent", action="store_true", help="Print up to five cached articles as JSON")
+    parser.add_argument("--refresh", action="store_true", help="Request feed revalidation without a saved validator")
     parser.add_argument("--notifications", choices=("on", "off"))
     parser.add_argument("--action-label")
     args = parser.parse_args()
-    if args.recent and (args.notifications is not None or args.action_label is not None):
-        parser.error("--recent cannot be combined with --notifications or --action-label")
+    if args.recent and (args.refresh or args.notifications is not None or args.action_label is not None):
+        parser.error("--recent cannot be combined with --refresh, --notifications, or --action-label")
     if not args.recent and (args.notifications is None or args.action_label is None):
         parser.error("feed checks need --notifications and --action-label")
     try:
         if args.recent:
             print(json.dumps(recent_articles(state_directory(), args.feed_url), ensure_ascii=False))
         else:
-            check_feed(state_directory(), args.notifications == "on", args.action_label, feed_url=args.feed_url)
+            check_feed(state_directory(), args.notifications == "on", args.action_label, feed_url=args.feed_url,
+                       refresh=args.refresh)
     except (CheckError, OSError) as error:
         print(f"{APP_NAME}: {error}", file=sys.stderr)
         return 1

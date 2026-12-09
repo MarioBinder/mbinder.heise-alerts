@@ -14,14 +14,26 @@ ColumnLayout {
   property bool active: false
   property string status: "recentLoading"
   property var entries: []
+  property string refreshStage: ""
+  readonly property bool refreshBusy: refreshStage !== "" || !!(service && service.refreshing)
 
   signal articleOpened()
 
   function refresh() {
-    if (!active || request.running) return
+    if (!active || request.running || refreshStage !== "") return
     entries = []
     status = "recentLoading"
-    if (!service || !service.ready || service.checking) return
+    readCache()
+  }
+
+  function refreshFeed() {
+    if (!active || !service || refreshBusy || request.running || !service.requestRefresh()) return
+    refreshStage = "checking"
+    status = ""
+  }
+
+  function readCache() {
+    if (!active || request.running || !service || !service.ready || service.checking || service.refreshing) return
     request.command = ["python3", service.backend, "--recent", "--feed-url", service.feedUrl]
     request.running = true
   }
@@ -41,13 +53,16 @@ ColumnLayout {
         && entry.title.trim() !== "" && validArticleUrl(entry.url))
       status = entries.length === 0 ? "recentEmpty" : ""
     } catch (error) {
-      entries = []
-      status = "recentFailed"
+      status = refreshStage === "reading" ? "refreshFailed" : "recentFailed"
     }
+    refreshStage = ""
   }
 
   onActiveChanged: {
-    if (!active && request.running) request.running = false
+    if (!active) {
+      refreshStage = ""
+      if (request.running) request.running = false
+    }
   }
 
   spacing: Style.spacing.lg
@@ -62,7 +77,17 @@ ColumnLayout {
   Connections {
     target: root.service
     function onCheckingChanged() {
-      if (!root.service.checking && root.status === "recentLoading") root.refresh()
+      if (root.status === "recentLoading" || root.refreshStage === "reading") root.readCache()
+    }
+    function onRefreshFinished(success) {
+      if (!root.active) return
+      if (root.refreshStage === "checking") {
+        root.refreshStage = success ? "reading" : ""
+        if (success) root.readCache()
+        else root.status = "refreshFailed"
+      } else if (root.status === "recentLoading") {
+        root.readCache()
+      }
     }
   }
 
@@ -72,15 +97,28 @@ ColumnLayout {
     onExited: function(exitCode) { root.finish(exitCode, output.text) }
   }
 
-  Text {
+  RowLayout {
     Layout.fillWidth: true
-    text: strings.t("recentTitle")
-    textFormat: Text.PlainText
-    color: Commons.Color.foreground
-    font.family: Style.font.family
-    font.pixelSize: Style.font.title
-    font.bold: true
-    wrapMode: Text.WordWrap
+    spacing: Style.spacing.md
+
+    Text {
+      Layout.fillWidth: true
+      text: strings.t("recentTitle")
+      textFormat: Text.PlainText
+      color: Commons.Color.foreground
+      font.family: Style.font.family
+      font.pixelSize: Style.font.title
+      font.bold: true
+      wrapMode: Text.WordWrap
+    }
+
+    Button {
+      text: strings.t(root.refreshBusy ? "refreshing" : "refresh")
+      bordered: true
+      focusable: true
+      enabled: !!root.service && root.service.ready && !root.refreshBusy && !request.running
+      onClicked: root.refreshFeed()
+    }
   }
 
   Text {
@@ -88,7 +126,7 @@ ColumnLayout {
     visible: root.status !== ""
     text: root.status ? strings.t(root.status) : ""
     textFormat: Text.PlainText
-    color: Commons.Color.foreground
+    color: root.status === "refreshFailed" || root.status === "recentFailed" ? Commons.Color.urgent : Commons.Color.foreground
     font.family: Style.font.family
     font.pixelSize: Style.font.body
     wrapMode: Text.WordWrap

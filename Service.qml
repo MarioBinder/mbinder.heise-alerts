@@ -17,9 +17,14 @@ Item {
   property bool saveFailed: false
   readonly property bool saving: pendingSettings !== null
   readonly property bool checking: worker.running
+  readonly property bool refreshing: refreshRequested || refreshInProgress
+
+  signal refreshFinished(bool success)
 
   property var pendingSettings: null
   property bool checkAfterExit: false
+  property bool refreshRequested: false
+  property bool refreshInProgress: false
   readonly property string configHome: {
     const configured = Quickshell.env("XDG_CONFIG_HOME") || ""
     return configured.startsWith("/") ? configured : Quickshell.env("HOME") + "/.config"
@@ -77,16 +82,31 @@ Item {
     pollTimer.restart()
     if (worker.running) {
       checkAfterExit = true
-      if (stopNotifying || feedChanged) worker.running = false
+      if (stopNotifying || feedChanged) {
+        if (refreshInProgress) refreshRequested = true
+        worker.running = false
+      }
     } else {
       checkNow()
     }
   }
 
+  function requestRefresh() {
+    if (!ready || refreshing) return false
+    refreshRequested = true
+    checkNow()
+    return true
+  }
+
   function checkNow() {
     if (!ready || worker.running) return
-    worker.command = ["python3", backend, "--notifications", notifications ? "on" : "off",
+    const command = ["python3", backend, "--notifications", notifications ? "on" : "off",
       "--feed-url", feedUrl, "--action-label", strings.t("openArticle", "Open article")]
+    refreshInProgress = refreshRequested
+    refreshRequested = false
+    checkAfterExit = false
+    if (refreshInProgress) command.push("--refresh")
+    worker.command = command
     worker.running = true
   }
 
@@ -126,11 +146,11 @@ Item {
       onRead: function(line) { console.warn("Heise Security Alerts:", line) }
     }
 
-    onExited: {
-      if (root.checkAfterExit) {
-        root.checkAfterExit = false
-        Qt.callLater(root.checkNow)
-      }
+    onExited: function(exitCode) {
+      const finishedRefresh = root.refreshInProgress && !root.refreshRequested
+      root.refreshInProgress = false
+      if (finishedRefresh) root.refreshFinished(exitCode === 0)
+      if (root.refreshRequested || root.checkAfterExit) Qt.callLater(root.checkNow)
     }
   }
 }

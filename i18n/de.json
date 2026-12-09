@@ -12,5 +12,8 @@
   "recentTitle": "Neueste Meldungen",
   "recentLoading": "Feed wird abgerufen …",
   "recentEmpty": "Der Feed enthält keine Meldungen.",
-  "recentFailed": "Der Feed konnte nicht geladen werden."
+  "recentFailed": "Der Feed konnte nicht geladen werden.",
+  "refresh": "Aktualisieren",
+  "refreshing": "Wird aktualisiert …",
+  "refreshFailed": "Aktualisierung fehlgeschlagen."
 }
