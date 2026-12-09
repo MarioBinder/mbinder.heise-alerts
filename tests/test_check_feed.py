@@ -1,5 +1,6 @@
 import fcntl
 import io
+import json
 import tempfile
 import unittest
 import urllib.error
@@ -54,6 +55,70 @@ class StateTests(unittest.TestCase):
         checker.check_feed(self.directory, True, "Open article", feed_url=custom_url, fetch=custom_update, notify=capture)
         self.check(checker.Feed([default]))
         self.assertEqual(self.notifications, [second_custom])
+        self.assertEqual(checker.recent_articles(self.directory), [{"title": default.title, "url": default.url}])
+        self.assertEqual(checker.recent_articles(self.directory, custom_url), [
+            {"title": item.title, "url": item.url} for item in (second_custom, first_custom)
+        ])
+
+    def test_recent_baseline_is_silent_and_cached_in_feed_order(self):
+        entries = [alert(f"story-{index}", f"Headline {index}") for index in range(8)]
+        self.check(checker.Feed(entries, MODIFIED))
+        expected = [{"title": item.title, "url": item.url} for item in entries[:5]]
+        self.assertEqual(checker.recent_articles(self.directory), expected)
+        self.check(None)
+        self.assertEqual(checker.recent_articles(self.directory), expected)
+        self.assertEqual(self.notifications, [])
+
+    def test_recent_cache_updates_with_notifications_off(self):
+        existing, quiet = alert("existing", "Older title"), alert("quiet", "Latest title")
+        self.check(checker.Feed([existing]))
+        self.check(checker.Feed([quiet, existing]), enabled=False)
+        self.assertEqual(checker.recent_articles(self.directory), [
+            {"title": item.title, "url": item.url} for item in (quiet, existing)
+        ])
+        self.assertEqual(self.notifications, [])
+
+    def test_legacy_state_reloads_once_to_fill_cache_without_old_notifications(self):
+        item = alert("known")
+        self.state_path.write_text(json.dumps({
+            "seen": [item.identifier], "pending": [], "last_modified": MODIFIED,
+        }), encoding="utf-8")
+        self.assertEqual(checker.recent_articles(self.directory), [])
+
+        def reloaded_feed(validator):
+            self.assertIsNone(validator)
+            return checker.Feed([item], MODIFIED)
+
+        self.check(reloaded_feed)
+        self.assertEqual(checker.recent_articles(self.directory), [{"title": item.title, "url": item.url}])
+
+        def not_modified(validator):
+            self.assertEqual(validator, MODIFIED)
+            return None
+
+        self.check(not_modified)
+        self.assertEqual(self.notifications, [])
+
+    def test_recent_cli_is_read_only_without_saved_state(self):
+        directory = self.directory / "absent"
+        output = io.StringIO()
+        with patch.object(checker, "state_directory", return_value=directory), \
+             patch.object(checker.sys, "argv", ["check_feed.py", "--recent"]), \
+             patch.object(checker.sys, "stdout", output):
+            self.assertEqual(checker.main(), 0)
+        self.assertEqual(json.loads(output.getvalue()), [])
+        self.assertFalse(directory.exists())
+
+    def test_recent_rejects_unsafe_cached_links_and_cleans_titles(self):
+        valid = alert("valid")
+        self.state_path.write_text(json.dumps({
+            "seen": [], "pending": [], "last_modified": None,
+            "recent": [
+                {"title": "Bad URL", "url": "file:///etc/hosts"},
+                {"title": "   A\nheadline\u202e   ", "url": valid.url},
+            ],
+        }), encoding="utf-8")
+        self.assertEqual(checker.recent_articles(self.directory), [{"title": "A headline", "url": valid.url}])
 
     def test_baseline_reorders_title_changes_and_restarts(self):
         existing, newest = alert("existing"), alert("newest")
@@ -102,6 +167,7 @@ class StateTests(unittest.TestCase):
         with self.assertRaisesRegex(checker.CheckError, "Feed unavailable"):
             self.check(offline)
         self.assertEqual(self.state_path.read_bytes(), before)
+        self.assertEqual(checker.recent_articles(self.directory), [{"title": existing.title, "url": existing.url}])
 
         def fail(_item, _label):
             raise checker.CheckError("Notifier unavailable")
@@ -239,7 +305,7 @@ class NotificationTests(unittest.TestCase):
 
         args = run.call_args.args[0]
         self.assertEqual(args, [
-            "omarchy", "notification", "send", "--app-name", "Heise Security Alerts", "-u", "normal",
+            "omarchy", "notification", "send", "--app-name", "Heise Security Alerts", "-u", "normal", "--sticky",
             " --app-name=<script>$(anything)</script>", "", "--action", "Artikel öffnen", "xdg-open",
             "--with", entry.url,
         ])

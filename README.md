@@ -20,7 +20,9 @@ For a non-interactive install, pass both choices as flags, for example `./instal
 
 ## Settings
 
-Open **Heise Security Alerts** from the app launcher. You can also open the panel from the terminal.
+Left-click the bar icon to open settings. Right-click it to see up to five recent entries from the configured feed. The list includes entries the plugin has already seen and works with desktop notifications turned off.
+
+You can also open settings via **Heise Security Alerts** in the app launcher or from the terminal.
 
 ```bash
 omarchy-shell shell summon mbinder.heise-alerts '{}'
@@ -32,7 +34,9 @@ omarchy-shell shell summon mbinder.heise-alerts '{}'
 
 Select **Save** to apply the settings.
 
-The first successful check uses the current entries at that address as the baseline for future notifications. If you switch back to a previous feed URL, the plugin remembers which entries it has seen there. In Do Not Disturb, Omarchy sends new notifications straight to its notification history.
+The first successful check uses the current entries at that address as the baseline for future notifications. If you switch back to a previous feed URL, the plugin remembers which entries it has seen there.
+
+New alerts stay on screen until you dismiss them or select **Open article** on the notification. Multiple alerts are grouped in Omarchy's notification stack. In Do Not Disturb, Omarchy sends new alerts straight to its notification history.
 
 ## Update
 

@@ -1,5 +1,5 @@
 {
-  "barTooltip": "Heise Security Alerts settings",
+  "barTooltip": "Heise Security Alerts · Left-click: Settings · Right-click: Latest alerts",
   "feedUrl": "Feed URL",
   "invalidFeedUrl": "Enter a valid HTTPS feed URL.",
   "notifications": "Desktop notifications",
@@ -8,5 +8,9 @@
   "cancel": "Cancel",
   "invalidInterval": "Enter a whole number between 1 and 1440.",
   "saveFailed": "The settings could not be saved.",
-  "openArticle": "Open article"
+  "openArticle": "Open article",
+  "recentTitle": "Latest alerts",
+  "recentLoading": "Loading feed…",
+  "recentEmpty": "The feed has no alerts.",
+  "recentFailed": "Could not load the feed."
 }

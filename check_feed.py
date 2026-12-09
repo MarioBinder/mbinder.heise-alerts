@@ -29,6 +29,7 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 MAX_FEED_BYTES = 512 * 1024
 MAX_TITLE_CHARS = 240
 MAX_FIELD_CHARS = 2048
+MAX_RECENT_ARTICLES = 5
 
 
 class CheckError(Exception):
@@ -53,6 +54,7 @@ class State:
     seen: set[str] = field(default_factory=set)
     pending: list[Alert] = field(default_factory=list)
     last_modified: str | None = None
+    recent: list[dict[str, str]] | None = None
 
 
 class TextFromHtml(HTMLParser):
@@ -88,6 +90,10 @@ def plain_title(node):
         text = "".join(parser.parts)
     else:
         text = "".join(node.itertext())
+    return clean_title(text)
+
+
+def clean_title(text):
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", "", text)
     text = " ".join(text.split())
     if len(text) > MAX_TITLE_CHARS:
@@ -236,6 +242,30 @@ def state_directory():
     return root / "mbinder.heise-alerts"
 
 
+def feed_state_path(directory, feed_url):
+    url = https_url_parts(feed_url)
+    if not url or url.fragment:
+        raise CheckError("Feed URL must be an absolute HTTPS URL without credentials or a fragment")
+    if feed_url != FEED_URL:
+        directory = directory / "feeds" / hashlib.sha256(feed_url.encode("ascii")).hexdigest()
+    return directory / "state.json"
+
+
+def load_recent(raw, feed_url):
+    if not isinstance(raw, list):
+        return None
+    recent = []
+    for item in raw[:MAX_RECENT_ARTICLES]:
+        if not isinstance(item, dict):
+            continue
+        title, url = item.get("title"), item.get("url")
+        if isinstance(title, str) and isinstance(url, str) and valid_article_url(url, feed_url):
+            title = clean_title(title)
+            if title:
+                recent.append({"title": title, "url": url})
+    return recent
+
+
 def load_state(path, feed_url=FEED_URL):
     try:
         with path.open(encoding="utf-8") as state_file:
@@ -256,7 +286,7 @@ def load_state(path, feed_url=FEED_URL):
         if any(not isinstance(alert.identifier, str) or not isinstance(alert.title, str)
                or not isinstance(alert.url, str) or not valid_article_url(alert.url, feed_url) for alert in pending):
             raise ValueError
-        return State(set(seen), pending, modified)
+        return State(set(seen), pending, modified, load_recent(saved.get("recent"), feed_url))
     except (KeyError, TypeError, ValueError) as error:
         raise CheckError("Invalid saved feed state") from error
 
@@ -269,6 +299,7 @@ def save_state(path, state):
                 "seen": sorted(state.seen),
                 "pending": [asdict(alert) for alert in state.pending],
                 "last_modified": state.last_modified,
+                "recent": state.recent,
             }, state_file, ensure_ascii=False)
             state_file.flush()
             os.fsync(state_file.fileno())
@@ -283,7 +314,7 @@ def send_notification(alert, action_label):
     title = " " + alert.title if alert.title.startswith("-") else alert.title
     try:
         subprocess.run([
-            "omarchy", "notification", "send", "--app-name", APP_NAME, "-u", "normal",
+            "omarchy", "notification", "send", "--app-name", APP_NAME, "-u", "normal", "--sticky",
             title, "", "--action", action_label, "xdg-open", "--with", alert.url,
         ], check=True, timeout=8)
     except (OSError, subprocess.SubprocessError) as error:
@@ -298,14 +329,9 @@ def send_pending(path, state, action_label, notify):
 
 
 def check_feed(directory, notifications, action_label, *, feed_url=FEED_URL, fetch=None, notify=send_notification):
-    url = https_url_parts(feed_url)
-    if not url or url.fragment:
-        raise CheckError("Feed URL must be an absolute HTTPS URL without credentials or a fragment")
-    if feed_url != FEED_URL:
-        directory = directory / "feeds" / hashlib.sha256(feed_url.encode("ascii")).hexdigest()
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = directory / "state.json"
-    with (directory / "check.lock").open("a") as lock_file:
+    path = feed_state_path(directory, feed_url)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.with_name("check.lock").open("a") as lock_file:
         try:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -317,7 +343,8 @@ def check_feed(directory, notifications, action_label, *, feed_url=FEED_URL, fet
             save_state(path, state)
 
         try:
-            modified = state.last_modified if state else None
+            # Old state can have a validator but no recent cache. Reload its feed once.
+            modified = state.last_modified if state and state.recent is not None else None
             feed = fetch(modified) if fetch is not None else fetch_with_deadline(modified, feed_url)
         except CheckError:
             if state and notifications:
@@ -331,20 +358,34 @@ def check_feed(directory, notifications, action_label, *, feed_url=FEED_URL, fet
                 state.pending.extend(alert for alert in reversed(feed.alerts) if alert.identifier not in state.seen)
             state.seen.update(alert.identifier for alert in feed.alerts)
             state.last_modified = feed.last_modified
+            state.recent = [{"title": alert.title, "url": alert.url} for alert in feed.alerts[:MAX_RECENT_ARTICLES]]
             save_state(path, state)
 
         if state and notifications:
             send_pending(path, state, action_label, notify)
 
 
+def recent_articles(directory, feed_url=FEED_URL):
+    state = load_state(feed_state_path(directory, feed_url), feed_url)
+    return state.recent if state and state.recent is not None else []
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Check an Atom or RSS feed once")
+    parser = argparse.ArgumentParser(description="Check an Atom or RSS feed once or show its cached recent articles")
     parser.add_argument("--feed-url", default=FEED_URL)
-    parser.add_argument("--notifications", choices=("on", "off"), required=True)
-    parser.add_argument("--action-label", required=True)
+    parser.add_argument("--recent", action="store_true", help="Print up to five cached articles as JSON")
+    parser.add_argument("--notifications", choices=("on", "off"))
+    parser.add_argument("--action-label")
     args = parser.parse_args()
+    if args.recent and (args.notifications is not None or args.action_label is not None):
+        parser.error("--recent cannot be combined with --notifications or --action-label")
+    if not args.recent and (args.notifications is None or args.action_label is None):
+        parser.error("feed checks need --notifications and --action-label")
     try:
-        check_feed(state_directory(), args.notifications == "on", args.action_label, feed_url=args.feed_url)
+        if args.recent:
+            print(json.dumps(recent_articles(state_directory(), args.feed_url), ensure_ascii=False))
+        else:
+            check_feed(state_directory(), args.notifications == "on", args.action_label, feed_url=args.feed_url)
     except (CheckError, OSError) as error:
         print(f"{APP_NAME}: {error}", file=sys.stderr)
         return 1

@@ -20,10 +20,13 @@ BarWidget {
     bar: root.bar
     text: "\uDB81\uDC6B"
     tooltipText: strings.t("barTooltip")
-    pressFeedbackButtons: Qt.LeftButton
+    pressFeedbackButtons: Qt.LeftButton | Qt.RightButton
     onPressed: function(mouseButton) {
-      if (mouseButton === Qt.LeftButton && root.bar && root.bar.shell)
+      if (!root.bar || !root.bar.shell) return
+      if (mouseButton === Qt.LeftButton)
         root.bar.shell.summon(root.moduleName, "{}")
+      else if (mouseButton === Qt.RightButton)
+        root.bar.shell.summon(root.moduleName, JSON.stringify({ view: "recent" }))
     }
   }
 }

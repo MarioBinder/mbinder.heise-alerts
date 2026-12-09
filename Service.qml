@@ -16,6 +16,7 @@ Item {
   property bool ready: false
   property bool saveFailed: false
   readonly property bool saving: pendingSettings !== null
+  readonly property bool checking: worker.running
 
   property var pendingSettings: null
   property bool checkAfterExit: false

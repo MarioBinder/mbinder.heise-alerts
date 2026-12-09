@@ -11,17 +11,35 @@ Item {
   property var shell: null
   property var service: null
   property bool opened: false
+  property bool recentView: false
   property bool draftNotifications: true
   property int draftInterval: 5
   property string draftFeedUrl: ""
   property bool waitingForSave: false
   property string errorKey: ""
 
-  function open() {
-    if (!opened) {
+  function open(payloadJson) {
+    if (waitingForSave) return
+    let showRecent = false
+    if (payloadJson) {
+      try {
+        const payload = JSON.parse(payloadJson)
+        showRecent = payload && payload.view === "recent"
+      } catch (_) {}
+    }
+    if (showRecent) {
+      recentView = true
+      opened = true
+      window.visible = true
+      recent.refresh()
+      Qt.callLater(() => focusScope.forceActiveFocus())
+      return
+    }
+    if (!opened || recentView) {
       errorKey = ""
       if (service && service.ready) resetDraft()
     }
+    recentView = false
     opened = true
     window.visible = true
     Qt.callLater(() => notificationToggle.forceActiveFocus())
@@ -91,7 +109,7 @@ Item {
     title: "Heise Security Alerts"
     color: Commons.Color.background
     implicitWidth: Style.space(500)
-    implicitHeight: content.implicitHeight + 2 * Style.space(24)
+    implicitHeight: (root.recentView ? recent.implicitHeight : content.implicitHeight) + 2 * Style.space(24)
     minimumSize: Qt.size(implicitWidth, implicitHeight)
     maximumSize: minimumSize
     visible: false
@@ -101,9 +119,22 @@ Item {
     }
 
     FocusScope {
+      id: focusScope
       anchors.fill: parent
       focus: true
       Keys.onEscapePressed: root.dismiss()
+
+      RecentEntries {
+        id: recent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Style.space(24)
+        service: root.service
+        visible: root.recentView
+        active: root.opened && root.recentView
+        onArticleOpened: root.dismiss()
+      }
 
       ColumnLayout {
         id: content
@@ -112,6 +143,7 @@ Item {
         anchors.right: parent.right
         anchors.margins: Style.space(24)
         spacing: Style.spacing.lg
+        visible: !root.recentView
         enabled: !!root.service && root.service.ready && !root.waitingForSave
         LayoutMirroring.enabled: Commons.I18n.rightToLeft
         LayoutMirroring.childrenInherit: true
